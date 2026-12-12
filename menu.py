@@ -36,7 +36,7 @@ class Menu:
             r.centery = int(centros_y[i])
             self.retangulos.append(r)
             selecionado = i == self.indice
-            if so_destaque:  
+            if so_destaque:
                 if selecionado:
                     pygame.draw.rect(tela, (255, 255, 255), r, 3, border_radius=8)
                 continue

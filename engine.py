@@ -1,8 +1,9 @@
 import math
 import random
 import sys
+import time
 import pygame
-from settings import LARGURA, ALTURA, FPS, DANO_ATAQUE, VIDAS_INICIAIS, VELOCIDADE_INICIAL, VELOCIDADE_MAXIMA, VELOCIDADE_CHEFE, FASE_CHEFE_ATIVA
+from settings import LARGURA, ALTURA, FPS, DANO_ATAQUE, VIDAS_INICIAIS, VELOCIDADE_INICIAL, VELOCIDADE_MAXIMA, VELOCIDADE_CHEFE, FASE_CHEFE_ATIVA, TEMPO_PARADO_DANCA
 from menu import Menu
 from levels import Nivel, MAPA_FASE_1, BURACOS_FASE_1, MAPA_CHEFE
 from player import Jogador, HUMANO, FANTASMA
@@ -11,7 +12,8 @@ from audio import Audio
 from ranking import Ranking, TAMANHO_NOME
 import visual
 
-TECLAS_PULO = (pygame.K_SPACE, pygame.K_s)      
+TECLAS_PULO = (pygame.K_SPACE, pygame.K_s)
+
 DURACAO_SUGAR = 1500
 DURACAO_ESCURECER = 600
 DURACAO_CLAREAR = 600
@@ -44,14 +46,15 @@ class Jogo:
         self.transicao_origem = (0, 0)
         self.transicao_destino = (0, 0)
         self.fade_ate = 0
-        # ranking
         self.ranking = Ranking()
-        self.nome_jogador = ""        
-        self.nome_digitado = ""       
-        self.tempo_inicio = 0         
-        self.tempo_final = 0         
-        self.posicao_ranking = None  
+        self.nome_jogador = ""
+        self.nome_digitado = ""
+        self.tempo_inicio = 0
+        self.tempo_final = 0
+        self.posicao_ranking = None
         self.vitoria_inicio = 0
+        self.ultima_atividade = 0
+        self.final_secreto = False
 
   
     def novo_jogo(self):
@@ -63,6 +66,8 @@ class Jogo:
         self.fator_velocidade = VELOCIDADE_INICIAL
         self.maior_x = 0
         self.tempo_inicio = pygame.time.get_ticks()
+        self.ultima_atividade = self.tempo_inicio
+        self.final_secreto = False
         self.estado = "jogando"
         self.audio.musica("musica_fase1")
 
@@ -70,14 +75,14 @@ class Jogo:
 
         self.nivel = Nivel(MAPA_CHEFE)
         self.chefe = Chefe(*self.nivel.pos_chefe, largura_arena=self.nivel.largura_px)
-        self.jogador.vidas = VIDAS_INICIAIS         
+        self.jogador.vidas = VIDAS_INICIAIS
         self.jogador.mudar_forma(HUMANO)
         self.jogador.reaparecer(*self.nivel.inicio)
         self.ponto_reaparecer = self.nivel.inicio
         self.cam_x = 0
         self.fator_velocidade = VELOCIDADE_CHEFE
-        self.jogador.pode_trocar_forma = False      
-        self.jogador.pode_atacar = True           
+        self.jogador.pode_trocar_forma = False
+        self.jogador.pode_atacar = True
         self.audio.musica("musica_chefe")
 
     def mostrar_mensagem(self, texto, duracao_ms=2500):
@@ -86,13 +91,27 @@ class Jogo:
 
     
     def rodar(self):
+        atraso = 0.0
+        ultimo = time.perf_counter()
         while self.rodando:
-            self.relogio.tick(int(FPS * (self.fator_velocidade if self.estado == "jogando" else 1.0)))   
+            self.relogio.tick(int(FPS * (self.fator_velocidade if self.estado == "jogando" else 1.0)))
+            agora = time.perf_counter()
+            quadro_ms = (agora - ultimo) * 1000.0
+            ultimo = agora
             self.tratar_eventos()
             if self.estado == "jogando":
+                passo_ms = 1000.0 / (FPS * self.fator_velocidade)
+                atraso = min(atraso + max(0.0, quadro_ms - passo_ms - 1.5), passo_ms * 4)
                 self.atualizar_jogo()
-            elif self.estado == "transicao":
-                self.atualizar_transicao()
+                extras = 0
+                while atraso >= passo_ms and extras < 3 and self.estado == "jogando":
+                    self.atualizar_jogo()
+                    atraso -= passo_ms
+                    extras += 1
+            else:
+                atraso = 0.0
+                if self.estado == "transicao":
+                    self.atualizar_transicao()
             self.desenhar()
             pygame.display.flip()
         pygame.quit()
@@ -124,7 +143,7 @@ class Jogo:
             elif self.estado == "gameover":
                 escolha = self.menu_gameover.tratar_evento(evento)
                 if escolha == "TENTAR NOVAMENTE":
-                    self.novo_jogo()             
+                    self.novo_jogo()
                 elif escolha == "VOLTAR AO MENU" or (evento.type == pygame.KEYDOWN and evento.key == pygame.K_ESCAPE):
                     self.voltar_ao_menu()
             elif self.estado == "nome":
@@ -139,6 +158,7 @@ class Jogo:
 
     def tratar_eventos_jogo(self, evento):
         if evento.type == pygame.KEYDOWN:
+            self.ultima_atividade = pygame.time.get_ticks()
             if evento.key in TECLAS_PULO:
                 if self.jogador.pular():
                     self.audio.tocar("pulo")
@@ -150,26 +170,26 @@ class Jogo:
             elif evento.key == pygame.K_ESCAPE:
                 self.voltar_ao_menu()
         elif evento.type == pygame.MOUSEBUTTONDOWN and evento.button == 1:
-            if self.botao_som.collidepoint(evento.pos):    
+            if self.botao_som.collidepoint(evento.pos):
                 self.audio.alternar_mudo()
         elif evento.type == pygame.KEYUP and evento.key in TECLAS_PULO:
             self.jogador.soltar_pulo()
 
     def abrir_tela_nome(self):
-        self.nome_jogador = ""              
+        self.nome_jogador = ""
         self.nome_digitado = ""
         self.estado = "nome"
-        pygame.key.set_repeat(400, 45)       
+        pygame.key.set_repeat(400, 45)
 
     def tratar_evento_nome(self, evento):
         if evento.type != pygame.KEYDOWN:
             return
         if evento.key == pygame.K_ESCAPE:
-            pygame.key.set_repeat()         
+            pygame.key.set_repeat()
             self.estado = "menu"
         elif evento.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-            self.nome_jogador = self.nome_digitado.strip()  
-            pygame.key.set_repeat()       
+            self.nome_jogador = self.nome_digitado.strip()
+            pygame.key.set_repeat()
             self.novo_jogo()
         elif evento.key == pygame.K_BACKSPACE:
             self.nome_digitado = self.nome_digitado[:-1]
@@ -182,10 +202,11 @@ class Jogo:
         self.audio.tocar("vitoria")
         self.vitoria_inicio = pygame.time.get_ticks()
         self.tempo_final = max(0, (self.vitoria_inicio - self.tempo_inicio) // 1000)
-        self.posicao_ranking = self.ranking.adicionar(self.nome_jogador, self.jogador.pontos, self.tempo_final)
+        self.posicao_ranking = self.ranking.adicionar(self.nome_jogador, self.jogador.pontos, self.tempo_final,
+                                                      estrela=self.final_secreto)
 
     def tentar_trocar_forma(self):
-        if self.chefe:          
+        if self.chefe:
             return
         if self.jogador.trocar_forma():
             self.flash_ate = pygame.time.get_ticks() + 250
@@ -203,6 +224,7 @@ class Jogo:
         self.nivel.atualizar(j)                      
         j.atualizar(teclas, self.nivel.solidos())
         j.limitar(0, self.nivel.largura_px)
+        self.atualizar_danca()
 
         self.verificar_cristais()
         self.verificar_inimigos()
@@ -211,10 +233,21 @@ class Jogo:
         if self.chefe:
             self.atualizar_chefe()
         self.verificar_abismo()
+
         self.atualizar_dificuldade()
         if j.vidas <= 0:
             self.fim_de_jogo()
         self.atualizar_camera()
+
+    def atualizar_danca(self):
+        j = self.jogador
+        agora = pygame.time.get_ticks()
+        if j.vel_x != 0 or not j.no_chao or j.atacando:
+            self.ultima_atividade = agora
+        parado = not self.chefe and agora - self.ultima_atividade >= TEMPO_PARADO_DANCA
+        for inimigo in self.nivel.inimigos:
+            visivel = inimigo.rect.right > self.cam_x and inimigo.rect.left < self.cam_x + LARGURA
+            inimigo.dancando = parado and visivel
 
     def fim_de_jogo(self):
         self.estado = "gameover"
@@ -244,7 +277,7 @@ class Jogo:
     def verificar_inimigos(self):
         j = self.jogador
         for inimigo in self.nivel.inimigos:
-            if inimigo.vivo and j.rect.colliderect(inimigo.rect):
+            if inimigo.vivo and not inimigo.dancando and j.rect.colliderect(inimigo.rect):
                 if j.vel_y > 0 and j.rect.bottom - inimigo.rect.top <= 22:
                     inimigo.vivo = False      
                     j.quicar(9)
@@ -291,6 +324,9 @@ class Jogo:
                 c.receber_dano(DANO_ATAQUE, tiro.rect.centerx, tiro.rect.centery)
                 self.audio.tocar("pisar")
                 self.tremor_ate = max(self.tremor_ate, pygame.time.get_ticks() + 90)
+                if c.derrotado and j.vidas == VIDAS_INICIAIS:
+                    self.final_secreto = True
+                    c.ativar_final_secreto()
         if c.interagir(j) == "dano":
             if j.tomar_dano():
                 self.audio.tocar("dano")
@@ -313,10 +349,9 @@ class Jogo:
     def atualizar_transicao(self):
         agora = pygame.time.get_ticks()
         if agora - self.transicao_inicio >= DURACAO_SUGAR + DURACAO_ESCURECER:
-            self.iniciar_chefe()                 
+            self.iniciar_chefe()
             self.estado = "jogando"
             self.fade_ate = agora + DURACAO_CLAREAR
-
 
     def desenhar(self):
         t = pygame.time.get_ticks()
@@ -324,10 +359,10 @@ class Jogo:
             self.desenhar_menu(t)
         elif self.estado == "opcoes":
             self.desenhar_tela_texto(t, "OPÇÕES", [
-                "Setas ou A, D e S: andar", "Espaço: pular", "X: atirar um raio (na fase do chefe)",
+                "Setas ou A / D: andar", "Espaço ou S: pular (segure para pular mais alto)", "X: atirar um raio (na fase do chefe)",
                 "F: trocar de forma (depois do espelho secreto)", "ESC: voltar ao menu", "",
                 "Pule em cima dos inimigos para eliminá-los.",
-                "Na fase final, esvazie a barra de vida do Scorpion atirando com X.", "Clique no ícone de som para ligar ou desligar.", "(ENTER para voltar)"])
+                "Na fase final, esvazie a barra de vida do Scorpion atirando com X.", "Clique no ícone de som (canto superior direito) para ligar ou desligar.", "(ENTER para voltar)"])
         elif self.estado == "creditos":
             self.desenhar_tela_texto(t, "CRÉDITOS", [
                 "Spirit: Escape from the Castle", "Projeto de Programação Orientada a Objetos",
@@ -339,7 +374,7 @@ class Jogo:
         elif self.estado == "ranking":
             self.desenhar_ranking(t)
         elif self.estado == "vitoria":
-            self.desenhar_vitoria(t)     
+            self.desenhar_vitoria(t)
         else:
             self.desenhar_partida(t)
             if self.estado == "transicao":
@@ -350,7 +385,7 @@ class Jogo:
         if fundo:
             self.tela.blit(fundo, (0, 0))
             self.menu_gameover.desenhar(self.tela, [376, 444], largura=356, altura=54, so_destaque=True)
-        else:  
+        else:
             self.desenhar_partida(t)
             self.desenhar_sobreposicao("AS CHAMAS SE APAGARAM...", "", (255, 120, 140))
             self.menu_gameover.desenhar(self.tela, [ALTURA // 2 + 80, ALTURA // 2 + 135])
@@ -363,7 +398,7 @@ class Jogo:
         self.nivel.desenhar(self.tela, cam, t)
         if self.chefe:
             self.chefe.desenhar(self.tela, cam, t)
-        if self.estado != "transicao":     
+        if self.estado != "transicao":
             self.jogador.desenhar(self.tela, cam, t)
         self.jogador.desenhar_tiros(self.tela, cam)
         self.desenhar_hud(t)
@@ -374,7 +409,7 @@ class Jogo:
             flash.fill((255, 255, 255))
             flash.set_alpha(int(255 * (self.flash_ate - t) / 400))
             self.tela.blit(flash, (0, 0))
-        if t < self.fade_ate:       
+        if t < self.fade_ate:
             veu = pygame.Surface((LARGURA, ALTURA))
             veu.set_alpha(int(255 * (self.fade_ate - t) / DURACAO_CLAREAR))
             self.tela.blit(veu, (0, 0))
@@ -399,7 +434,7 @@ class Jogo:
 
     def desenhar_hud(self, t):
         j = self.jogador
-        for i in range(3):                               
+        for i in range(3):
             visual.desenhar_chama(self.tela, 30 + i * 32, 30, i < j.vidas)
         nome = "Fantasma" if j.forma == FANTASMA else "Humano"
         if j.pode_trocar_forma:
@@ -410,7 +445,7 @@ class Jogo:
         if self.chefe and j.pode_atacar:
             visual.desenhar_texto(self.tela, "X: atirar", 18, (190, 170, 255), topo_esq=(20, 80))
         visual.desenhar_icone_som(self.tela, self.botao_som, self.audio.mudo)
-        if self.chefe and not self.chefe.derrotado_total:        # barra de vida do Scorpion
+        if self.chefe and not self.chefe.derrotado_total:
             visual.desenhar_texto(self.tela, "SCORPION", 18, (255, 150, 255), topo_dir=(LARGURA - 20, 44))
             barra = pygame.Rect(LARGURA - 280, 72, 260, 18)
             pygame.draw.rect(self.tela, (30, 15, 55), barra, border_radius=5)
@@ -420,6 +455,7 @@ class Jogo:
                 pygame.draw.rect(self.tela, (235, 70, 255), cheio, border_radius=5)
             pygame.draw.rect(self.tela, (200, 160, 255), barra, 2, border_radius=5)
 
+    
     BOTOES_MENU_Y = [258, 300, 342, 384, 426]
 
     def desenhar_menu(self, t):
@@ -448,13 +484,12 @@ class Jogo:
         pygame.draw.rect(self.tela, (170, 120, 255), caixa, 3, border_radius=10)
         cursor = "|" if (t // 500) % 2 == 0 else " "
         visual.desenhar_texto(self.tela, self.nome_digitado + cursor, 34, (235, 225, 255), topo_esq=(caixa.x + 22, caixa.y + 11))
-        visual.desenhar_texto(self.tela, f"Até {TAMANHO_NOME} letras (pode deixar em branco). Seu nome vai aparecer no ranking.", 20, (170, 150, 220), centro=(LARGURA // 2, 300))
         visual.desenhar_texto(self.tela, "ENTER: começar o jogo        ESC: voltar", 22, (235, 225, 255), centro=(LARGURA // 2, 380))
 
     def desenhar_vitoria(self, t):
         fundo = visual.carregar_tela_cheia("vitoria_fundo.png", proporcional=True)
         geometria = visual.geometria_tela("vitoria_fundo.png")
-        if not fundo or not geometria:       
+        if not fundo or not geometria:
             self.desenhar_partida(t)
             self.desenhar_sobreposicao("VOCÊ ESCAPOU DO CASTELO!",
                                        f"Pontos: {self.jogador.pontos}     (ENTER: ranking)", (170, 255, 200))
@@ -484,7 +519,7 @@ class Jogo:
             for i, r in enumerate(registros):
                 y = 122 + i * 34
                 destaque = self.posicao_ranking == i + 1
-                if destaque:      
+                if destaque:
                     faixa = pygame.Surface((560, 32), pygame.SRCALPHA)
                     faixa.fill((170, 120, 255, 70))
                     self.tela.blit(faixa, (col_pos - 20, y - 4))
@@ -492,6 +527,8 @@ class Jogo:
                 cor_pos = [(255, 215, 90), (215, 220, 235), (215, 150, 95)][i] if i < 3 else cor
                 visual.desenhar_texto(self.tela, f"{i + 1}º", 24, cor_pos, topo_esq=(col_pos, y))
                 visual.desenhar_texto(self.tela, r["nome"], 24, cor, topo_esq=(col_nome, y))
+                if r.get("estrela"):
+                    visual.desenhar_estrela(self.tela, (col_nome + visual.largura_texto(r["nome"], 24) + 18, y + 14), 10)
                 visual.desenhar_texto(self.tela, str(r["pontos"]), 24, cor, topo_dir=(col_pontos, y))
                 visual.desenhar_texto(self.tela, Ranking.formatar_tempo(r["tempo"]), 24, cor, topo_dir=(col_tempo, y))
         visual.desenhar_texto(self.tela, "ENTER: voltar ao menu", 20, (170, 150, 220), centro=(LARGURA // 2, 496))

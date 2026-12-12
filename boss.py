@@ -5,52 +5,60 @@ from entidade import Entidade
 from settings import VIDA_CHEFE, LARGURA
 import visual
 
-
 LARGURA_CHEFE = 190
 ALTURA_CHEFE = 100
+
 ESCALA_CHEFE = 1.5
-ALTURA_QUADRO = 150           
-PES_NO_QUADRO = 138           
+ALTURA_QUADRO = 150
+PES_NO_QUADRO = 138
 QUADROS = {"idle": 4, "andar": 3, "garra": 2, "cauda": 1, "especial": 3, "raio": 1}
 FRENTE_ORIGINAL = {"idle": -1, "andar": -1, "garra": 1, "cauda": 1, "especial": -1, "raio": 1}
+
 DURACAO = {
-    "garra_aviso": 800, "garra_golpe": 380,
-    "cauda_aviso": 850, "cauda_golpe": 320,
+    "garra_aviso": 700, "garra_golpe": 380,
+    "cauda_aviso": 750, "cauda_golpe": 320,
     "recuo": 350,
-    "raio_aviso": 1000, "raio_disparo": 330,
-    "cansado": 1500,
+    "raio_aviso": 880, "raio_disparo": 330,
+    "cansado": 1300,
     "morrendo": 2000,
 }
-TEMPO_BRILHO = 140                
+DURACAO_MORRENDO_SECRETO = 4600
+FALA_SECRETA = ["Eu também estava preso aqui...", "obrigado."]
+INICIO_FALA = 350
+MS_POR_LETRA = 45
+TEMPO_BRILHO = 140
+
 ESCALA_RAIO = 0.45
-ALTURA_DANO_RAIO = 24             
-CENTRO_RAIO = 26                 
-ALCANCE_RAIO = 800            
-TEMPO_CRESCER_RAIO = 130          
-VELOCIDADE_ANDAR = 1.3
-DISTANCIA_CORPO_A_CORPO = 230  
+ALTURA_DANO_RAIO = 24
+CENTRO_RAIO = 26
+ALCANCE_RAIO = 800
+TEMPO_CRESCER_RAIO = 130
+
+VELOCIDADE_ANDAR = 1.5
+DISTANCIA_CORPO_A_CORPO = 230
 
 
 class Chefe(Entidade):
+
     def __init__(self, x, base_y, largura_arena=LARGURA):
         super().__init__(x, base_y - ALTURA_CHEFE, LARGURA_CHEFE, ALTURA_CHEFE)
-        self.largura_arena = largura_arena      
+        self.largura_arena = largura_arena
         agora = pygame.time.get_ticks()
         self.chao = base_y
         self.vida = VIDA_CHEFE
         self.estado = "andando"
         self._inicio_estado = agora
-        self._prox_ataque = agora + 2200         
+        self._prox_ataque = agora + 2200
         self._brilho_ate = 0
         self._ultimo_tremor = 0
-        self.pousou = False                       
-        self.derrotado_total = False            
+        self.pousou = False
+        self.derrotado_total = False
+        self.final_secreto = False
         self.olhando_direita = False
         self._efeitos = []
         self._quadros = self._carregar_quadros()
         self._sprite_antigo = None if self._quadros else visual.carregar_sprite("scorpion.png", (240, 144))
 
-    
     @property
     def derrotado(self):
         return self.vida <= 0
@@ -58,6 +66,13 @@ class Chefe(Entidade):
     @property
     def proporcao_vida(self):
         return max(0.0, self.vida / VIDA_CHEFE)
+
+    @property
+    def _duracao_morte(self):
+        return DURACAO_MORRENDO_SECRETO if self.final_secreto else DURACAO["morrendo"]
+
+    def ativar_final_secreto(self):
+        self.final_secreto = True
 
     @property
     def _raiva(self):
@@ -70,7 +85,7 @@ class Chefe(Entidade):
             for i in range(qtd):
                 img = visual.carregar_sprite_escala(f"chefe/{nome}_{i}.png", ESCALA_CHEFE)
                 if img is None:
-                    return None              
+                    return None
                 quadros[(nome, i, False)] = img
                 quadros[(nome, i, True)] = pygame.transform.flip(img, True, False)
         return quadros
@@ -82,7 +97,7 @@ class Chefe(Entidade):
     def _voltar_a_andar(self, agora):
         self.vel_x = 0
         self._mudar("andando")
-        self._prox_ataque = agora + int(random.randint(1800, 2800) * (1.0 - self._raiva * 0.5))
+        self._prox_ataque = agora + int(random.randint(1500, 2400) * (1.0 - self._raiva * 0.5))
 
     def _mover_x(self, deslocamento):
         self.x = max(0, min(self.x + deslocamento, self.largura_arena - self.rect.w))
@@ -116,10 +131,10 @@ class Chefe(Entidade):
                 self._voltar_a_andar(agora)
         elif e == "raio_aviso":
             if dt < DURACAO[e] * 0.6:
-                self._virar_para(jogador)         
+                self._virar_para(jogador)
             if dt >= DURACAO[e]:
                 self._mudar("raio_disparo")
-                self.pousou = True                  
+                self.pousou = True
         elif e == "raio_disparo":
             if dt >= DURACAO[e]:
                 self._mudar("cansado")
@@ -127,12 +142,12 @@ class Chefe(Entidade):
             if dt >= DURACAO[e] * (1.0 - self._raiva * 0.5):
                 self._voltar_a_andar(agora)
         elif e == "morrendo":
-            if agora - self._ultimo_tremor > 400:        
+            if agora - self._ultimo_tremor > 400:
                 self._ultimo_tremor = agora
                 self.pousou = True
                 self._efeito("explosao", self.rect.centerx + random.randint(-70, 70),
                              self.rect.bottom - random.randint(10, 90), 500, (0.8, 1.4), (0.8, 1.4))
-            if dt >= DURACAO[e]:
+            if dt >= self._duracao_morte:
                 self.derrotado_total = True
 
     def _escolher_ataque(self, jogador):
@@ -157,7 +172,6 @@ class Chefe(Entidade):
             return pygame.Rect(x0, topo, comprimento, ALTURA_DANO_RAIO)
         return pygame.Rect(x0 - comprimento, topo, comprimento, ALTURA_DANO_RAIO)
 
-    
     def zonas_de_ataque(self):
         r = self.rect
         zonas = []
@@ -196,7 +210,6 @@ class Chefe(Entidade):
             self._ultimo_tremor = agora
             self._mudar("morrendo")
 
-
     def _efeito(self, nome, x, y, duracao, esc_x, esc_y):
         self._efeitos.append({"nome": nome, "x": x, "y": y, "inicio": pygame.time.get_ticks(),
                               "dur": duracao, "sx": esc_x, "sy": esc_y})
@@ -214,12 +227,12 @@ class Chefe(Entidade):
         if e == "cauda_golpe":
             return "cauda", 0
         if e == "raio_aviso":
-            return "especial", 0 if dt < DURACAO[e] // 2 else 1     
+            return "especial", 0 if dt < DURACAO[e] // 2 else 1
         if e == "raio_disparo":
             return "raio", 0
         if e == "cansado":
             return "especial", 0
-        return "idle", (t // 220) % 4       
+        return "idle", (t // 220) % 4
 
     def desenhar(self, tela, cam_x, t):
         if self.derrotado_total:
@@ -233,20 +246,31 @@ class Chefe(Entidade):
             pes_y = int(r.bottom + (ALTURA_QUADRO - PES_NO_QUADRO) * ESCALA_CHEFE)
             alpha = 255
             if self.estado == "morrendo":
-                alpha = int(255 * max(0.0, 1 - (t - self._inicio_estado) / DURACAO["morrendo"]))
+                alpha = int(255 * max(0.0, 1 - (t - self._inicio_estado) / self._duracao_morte))
             elif t < self._brilho_ate:
-                alpha = 140                     
+                alpha = 140
             if alpha < 255:
                 imagem = imagem.copy()
                 imagem.set_alpha(alpha)
             tela.blit(imagem, imagem.get_rect(midbottom=(r.centerx + tremor, pes_y)))
         elif self._sprite_antigo:
-            img = self._sprite_antigo if not self.olhando_direita else pygame.transform.flip(self._sprite_antigo, True, False)
+            img = self._sprite_antigo if not self.olhando_direita else visual.virar(self._sprite_antigo)
             tela.blit(img, img.get_rect(midbottom=(r.centerx + tremor, r.bottom)))
         else:
             self.desenhar_formas(tela, r, t)
         self._desenhar_raio(tela, cam_x, t)
         self._desenhar_efeitos(tela, cam_x, t)
+        self._desenhar_fala(tela, r, tremor, t)
+
+    def _desenhar_fala(self, tela, r, tremor, t):
+        if self.estado != "morrendo" or not self.final_secreto:
+            return
+        dt = t - self._inicio_estado - INICIO_FALA
+        if dt < 0:
+            return
+        topo_sprite = r.bottom + (ALTURA_QUADRO - PES_NO_QUADRO) * ESCALA_CHEFE - ALTURA_QUADRO * ESCALA_CHEFE
+        visual.desenhar_balao(tela, FALA_SECRETA, (r.centerx + tremor, int(topo_sprite) - 6),
+                              tamanho=22, caracteres=int(dt / MS_POR_LETRA))
 
     def _desenhar_raio(self, tela, cam_x, t):
         cabeca = visual.carregar_sprite_escala("efeitos/raio_cabeca.png", ESCALA_RAIO)
@@ -257,7 +281,7 @@ class Chefe(Entidade):
         x0 = self._origem_raio() - cam_x
         y = self.chao - CENTRO_RAIO
         dt = t - self._inicio_estado
-        if self.estado == "raio_aviso":                   
+        if self.estado == "raio_aviso":
             p = min(1.0, dt / DURACAO["raio_aviso"])
             tam = (max(1, int(cabeca.get_width() * (0.3 + 0.7 * p))), max(1, int(cabeca.get_height() * (0.3 + 0.7 * p))))
             img = pygame.transform.smoothscale(cabeca, tam)
@@ -271,7 +295,7 @@ class Chefe(Entidade):
             return
         total = raio.w
         largura_corpo = max(1, total - cabeca.get_width() - ponta.get_width())
-        pulsar = 1.0 + 0.10 * math.sin(t / 35)                       
+        pulsar = 1.0 + 0.10 * math.sin(t / 35)
         corpo_esticado = pygame.transform.smoothscale(corpo, (largura_corpo, max(1, int(corpo.get_height() * pulsar))))
         altura = max(cabeca.get_height(), corpo_esticado.get_height(), ponta.get_height())
         feixe = pygame.Surface((total, altura), pygame.SRCALPHA)
@@ -293,10 +317,12 @@ class Chefe(Entidade):
                 continue
             sx = ef["sx"][0] + (ef["sx"][1] - ef["sx"][0]) * p
             sy = ef["sy"][0] + (ef["sy"][1] - ef["sy"][0]) * p
-            img = pygame.transform.smoothscale(base, (max(1, int(base.get_width() * sx)), max(1, int(base.get_height() * sy))))
+            img = pygame.transform.smoothscale(base, (max(1, int(base.get_width() * sx)),
+                                                      max(1, int(base.get_height() * sy))))
             img.set_alpha(int(255 * (1 - p)))
             tela.blit(img, img.get_rect(midbottom=(ef["x"] - cam_x, ef["y"])))
 
     def desenhar_formas(self, tela, r, t):
         pygame.draw.rect(tela, (140, 40, 200), r, border_radius=12)
-        pygame.draw.polygon(tela, (235, 120, 255), [(r.centerx, r.top + 10), (r.centerx + 12, r.top + 30), (r.centerx, r.top + 50), (r.centerx - 12, r.top + 30)])
+        pygame.draw.polygon(tela, (235, 120, 255), [(r.centerx, r.top + 10), (r.centerx + 12, r.top + 30),
+                                                    (r.centerx, r.top + 50), (r.centerx - 12, r.top + 30)])

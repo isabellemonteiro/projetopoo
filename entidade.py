@@ -1,5 +1,5 @@
 import pygame
-from visual import carregar_sprite
+from visual import carregar_sprite, virar
 
 class Entidade:
     def __init__(self, x, y, largura, altura, sprite=None, tamanho_sprite=None):
@@ -26,7 +26,8 @@ class Entidade:
     def mover(self, solidos):
         self.x += self.vel_x
         self.rect.x = round(self.x)
-        for bloco in solidos:
+        for i in self.rect.collidelistall(solidos):
+            bloco = solidos[i]
             if self.rect.colliderect(bloco):
                 if self.vel_x > 0:
                     self.rect.right = bloco.left
@@ -38,7 +39,8 @@ class Entidade:
         self.y += self.vel_y
         self.rect.y = round(self.y)
         self.no_chao = False
-        for bloco in solidos:
+        for i in self.rect.collidelistall(solidos):
+            bloco = solidos[i]
             if self.rect.colliderect(bloco):
                 if self.vel_y > 0:
                     self.rect.bottom = bloco.top
@@ -51,7 +53,7 @@ class Entidade:
        
         if not self.no_chao and self.vel_y >= 0:
             sonda = self.rect.move(0, 1)
-            if any(sonda.colliderect(b) for b in solidos):
+            if sonda.collidelist(solidos) != -1:
                 self.no_chao = True
                 self.vel_y = 0
                 self.y = self.rect.y
@@ -59,8 +61,8 @@ class Entidade:
     def desenhar(self, tela, cam_x, t):
         r = self.rect.move(-cam_x, 0)  
         if self.sprite:
-            imagem = self.sprite if self.olhando_direita else pygame.transform.flip(self.sprite, True, False)
-            tela.blit(imagem, imagem.get_rect(midbottom=r.midbottom))   
+            imagem = self.sprite if self.olhando_direita else virar(self.sprite)
+            tela.blit(imagem, imagem.get_rect(midbottom=r.midbottom))
         else:
             self.desenhar_formas(tela, r, t)
 

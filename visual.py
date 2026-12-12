@@ -45,8 +45,18 @@ def carregar_sprite_escala(nome, escala):
     return _cache_sprites[chave]
 
 
+_cache_virados = {}
+
+
+def virar(imagem):
+    chave = id(imagem)
+    if chave not in _cache_virados:
+        _cache_virados[chave] = (imagem, pygame.transform.flip(imagem, True, False))
+    return _cache_virados[chave][1]
+
+
 _cache_telas = {}
-_geometria_telas = {}   
+_geometria_telas = {}
 
 
 def carregar_tela_cheia(nome, proporcional=False):
@@ -72,12 +82,13 @@ def carregar_tela_cheia(nome, proporcional=False):
         _cache_telas[chave] = imagem
     return _cache_telas[chave]
 
+
 QUADROS_VITORIA = 16
-FASES_PULO = [(0, 3, 80, 1),       
-              (240, 2, 50, 4),    
-              (340, 6, 110, 6),     
-              (1000, 3, 80, 12),    
-              (1240, 1, 260, 15)]   
+FASES_PULO = [(0, 3, 80, 1),
+              (240, 2, 50, 4),
+              (340, 6, 110, 6),
+              (1000, 3, 80, 12),
+              (1240, 1, 260, 15)]
 CICLO_PULO = 1500
 AR_INICIO, AR_FIM = 340, 1000
 
@@ -89,7 +100,7 @@ def desenhar_heroi_pulando(tela, t, pes, escala, altura_pulo):
         if ciclo >= inicio:
             quadro = primeiro + min(qtd - 1, (ciclo - inicio) // dur)
     elevacao = 0
-    if AR_INICIO <= ciclo < AR_FIM:          
+    if AR_INICIO <= ciclo < AR_FIM:
         u = (ciclo - AR_INICIO) / (AR_FIM - AR_INICIO)
         elevacao = altura_pulo * 4 * u * (1 - u)
     imagem = carregar_sprite_escala(f"vitoria/pular_{quadro}.png", escala)
@@ -101,6 +112,7 @@ def desenhar_heroi_pulando(tela, t, pes, escala, altura_pulo):
 
 def geometria_tela(nome):
     return _geometria_telas.get(nome)
+
 
 def desenhar_icone_som(tela, r, mudo):
     fundo = pygame.Surface(r.size, pygame.SRCALPHA)
@@ -135,6 +147,46 @@ def desenhar_texto(tela, texto, tamanho, cor, centro=None, topo_esq=None, topo_d
         ret.topright = topo_dir
     tela.blit(sombra, ret.move(2, 2))
     tela.blit(imagem, ret)
+
+
+def largura_texto(texto, tamanho):
+    if tamanho not in _cache_fontes:
+        _cache_fontes[tamanho] = pygame.font.SysFont("arial", tamanho, bold=True)
+    return _cache_fontes[tamanho].size(texto)[0]
+
+
+def desenhar_estrela(tela, centro, raio, cor=(255, 215, 90)):
+    pontos = []
+    for i in range(10):
+        angulo = -math.pi / 2 + i * math.pi / 5
+        r = raio if i % 2 == 0 else raio * 0.42
+        pontos.append((centro[0] + math.cos(angulo) * r, centro[1] + math.sin(angulo) * r))
+    pygame.draw.polygon(tela, (10, 5, 30), [(x + 1, y + 1) for x, y in pontos])
+    pygame.draw.polygon(tela, cor, pontos)
+
+
+def desenhar_balao(tela, linhas, ponta, tamanho=22, caracteres=None):
+    largura = max(largura_texto(l, tamanho) for l in linhas) + 36
+    altura = len(linhas) * (tamanho + 8) + 18
+    balao = pygame.Rect(0, 0, largura, altura)
+    balao.midbottom = (ponta[0], ponta[1] - 14)
+    balao.left = max(8, min(balao.left, LARGURA - 8 - largura))
+    balao.top = max(8, balao.top)
+    ponta_x = max(balao.left + 20, min(ponta[0], balao.right - 20))
+    cauda = [(ponta_x - 10, balao.bottom - 2), (ponta_x + 10, balao.bottom - 2), (ponta_x, balao.bottom + 14)]
+    pygame.draw.rect(tela, (20, 12, 50), balao, border_radius=12)
+    pygame.draw.polygon(tela, (20, 12, 50), cauda)
+    pygame.draw.lines(tela, (235, 70, 255), False, [cauda[0], cauda[2], cauda[1]], 3)
+    pygame.draw.rect(tela, (235, 70, 255), balao, 3, border_radius=12)
+    pygame.draw.line(tela, (20, 12, 50), (cauda[0][0] + 2, balao.bottom - 1), (cauda[1][0] - 2, balao.bottom - 1), 4)
+    restante = caracteres if caracteres is not None else 10 ** 6
+    for i, linha in enumerate(linhas):
+        parte = linha[:max(0, restante)]
+        restante -= len(linha)
+        if parte:
+            desenhar_texto(tela, parte, tamanho, (255, 230, 255), topo_esq=(balao.x + 18, balao.y + 10 + i * (tamanho + 8)))
+
+
 def _criar_fundo():
     fundo = pygame.Surface((LARGURA, ALTURA))
     for y in range(ALTURA):  
@@ -155,28 +207,46 @@ def _silhueta_castelo(tela, x0):
     pygame.draw.rect(tela, cor, (x0, base, 480, 150))
     for tx, altura in ((20, 120), (140, 170), (290, 140), (410, 110)):
         pygame.draw.rect(tela, cor, (x0 + tx, base - altura, 50, altura))
-        pygame.draw.polygon(tela, cor, [(x0 + tx - 6, base - altura), (x0 + tx + 25, base - altura - 50), (x0 + tx + 56, base - altura)])
+        pygame.draw.polygon(tela, cor, [(x0 + tx - 6, base - altura), (x0 + tx + 25, base - altura - 50),
+                                         (x0 + tx + 56, base - altura)])
         pygame.draw.rect(tela, (160, 90, 220), (x0 + tx + 20, base - altura + 25, 8, 14))  
 
 
-def desenhar_fundo(tela, cam_x):
+_cache_castelo = None
+_cache_blocos = {}
 
-    global _cache_fundo
+
+def desenhar_fundo(tela, cam_x):
+    global _cache_fundo, _cache_castelo
     if _cache_fundo is None:
         _cache_fundo = _criar_fundo()
+    if _cache_castelo is None:
+        _cache_castelo = pygame.Surface((480, ALTURA))
+        _cache_castelo.fill((255, 0, 255))
+        _silhueta_castelo(_cache_castelo, 0)
+        _cache_castelo.set_colorkey((255, 0, 255))
+        _cache_castelo = _cache_castelo.convert()
     tela.blit(_cache_fundo, (0, 0))
     deslocamento = -(cam_x * 0.25) % 480
     for i in range(-1, LARGURA // 480 + 2):
-        _silhueta_castelo(tela, deslocamento + i * 480)
+        tela.blit(_cache_castelo, (int(deslocamento + i * 480), 0))
 
 
-
-def desenhar_bloco(tela, r):
+def _desenhar_bloco_direto(tela, r):
     pygame.draw.rect(tela, (58, 48, 92), r)
     pygame.draw.rect(tela, (34, 28, 60), r, 2)
     pygame.draw.line(tela, (34, 28, 60), (r.x, r.centery), (r.right, r.centery), 2)
     pygame.draw.line(tela, (34, 28, 60), (r.centerx, r.y), (r.centerx, r.centery), 2)
     pygame.draw.line(tela, (100, 88, 160), (r.x + 2, r.y + 2), (r.right - 3, r.y + 2), 2)
+
+
+def desenhar_bloco(tela, r):
+    tamanho = r.size
+    if tamanho not in _cache_blocos:
+        tile = pygame.Surface(tamanho)
+        _desenhar_bloco_direto(tile, pygame.Rect(0, 0, *tamanho))
+        _cache_blocos[tamanho] = tile.convert()
+    tela.blit(_cache_blocos[tamanho], r.topleft)
 
 
 def desenhar_cristal(tela, r, t):
@@ -226,7 +296,8 @@ def desenhar_portal(tela, r, t):
         raio_x = r.w // 2 - i * 5
         raio_y = r.h // 2 - i * 9
         cor = (90 + i * 30, 60 + i * 30, 255)
-        pygame.draw.ellipse(tela, cor, (r.centerx - raio_x, r.centery - raio_y + int(math.sin(t / 200 + i) * 3), raio_x * 2, raio_y * 2), 3)
+        pygame.draw.ellipse(tela, cor, (r.centerx - raio_x, r.centery - raio_y + int(math.sin(t / 200 + i) * 3),
+                                        raio_x * 2, raio_y * 2), 3)
 
 
 def desenhar_fantasma(tela, r, direita, t):
@@ -236,7 +307,7 @@ def desenhar_fantasma(tela, r, direita, t):
     tela.blit(brilho, (r.x - 10, r.y - 10))
     pygame.draw.ellipse(tela, cor, (r.x, r.y, r.w, int(r.h * 0.65)))
     pygame.draw.rect(tela, cor, (r.x, r.y + int(r.h * 0.3), r.w, int(r.h * 0.45)))
-    for i in range(4):  
+    for i in range(4):
         pygame.draw.circle(tela, cor, (r.x + 4 + i * 8, r.bottom - 8 + int(math.sin(t / 140 + i * 1.5) * 3)), 6)
     lado = 4 if direita else -4
     for ox in (-6, 6):

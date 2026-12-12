@@ -5,24 +5,27 @@ import visual
 
 FANTASMA = "fantasma"
 HUMANO = "humano"
+
 ANIMACOES = {"andar": 7, "pular": 6, "aterrissar": 5}
-TEMPO_QUADRO_ANDAR = 90  
-TEMPO_QUADRO_POUSO = 50    
-TEMPO_POSE_DANO = 350       
+TEMPO_QUADRO_ANDAR = 90
+TEMPO_QUADRO_POUSO = 50
+TEMPO_POSE_DANO = 350
+
 FASES_ATAQUE = [(0, 60), (1, 60), (2, 120), (1, 60)]
 INSTANTE_TIRO = FASES_ATAQUE[0][1] + FASES_ATAQUE[1][1]
-VELOCIDADE_TIRO = 11       
-ALCANCE_TIRO = 700           
+VELOCIDADE_TIRO = 11
+ALCANCE_TIRO = 700
 TECLAS_ESQUERDA = (pygame.K_LEFT, pygame.K_a)
 TECLAS_DIREITA = (pygame.K_RIGHT, pygame.K_d)
 
 
 class Tiro:
     ESCALA = 0.45
+
     def __init__(self, x, y, direita):
         self.direita = direita
         self.cx = float(x)
-        self.rect = pygame.Rect(0, 0, 60, 26)      
+        self.rect = pygame.Rect(0, 0, 60, 26)
         self.rect.center = (int(x), int(y))
         self.percorrido = 0.0
         self.vivo = True
@@ -42,7 +45,7 @@ class Tiro:
             pygame.draw.ellipse(tela, (190, 120, 255), r)
             return
         if not self.direita:
-            sprite = pygame.transform.flip(sprite, True, False)
+            sprite = visual.virar(sprite)
         tela.blit(sprite, sprite.get_rect(center=r.center))
 
 
@@ -61,18 +64,18 @@ class Jogador(Entidade):
         self.pode_trocar_forma = False      
         self.sprites = {FANTASMA: visual.carregar_sprite("fantasma.png", (62, 66)),
                         HUMANO: visual.carregar_sprite("humano.png", (50, 66))}
-        self.animacao = self._carregar_animacoes()   
+        self.animacao = self._carregar_animacoes()
         self._no_chao_antes = False
         self._inicio_pouso = -9999
         self._inicio_dano = -9999
-        self.sprite_dano = visual.carregar_sprite_escala("heroi/dano_0.png", 1.0)  
+        self.sprite_dano = visual.carregar_sprite_escala("heroi/dano_0.png", 1.0)
         self.sprites_ataque = [visual.carregar_sprite_escala(f"heroi/ataque_{i}.png", 1.0) for i in range(3)]
         if any(q is None for q in self.sprites_ataque):
             self.sprites_ataque = None
-        self.pode_atacar = False            
+        self.pode_atacar = False
         self._inicio_ataque = -9999
-        self._tiro_pendente = False         
-        self.tiros = []                     
+        self._tiro_pendente = False
+        self.tiros = []
 
     @staticmethod
     def _carregar_animacoes():
@@ -80,7 +83,7 @@ class Jogador(Entidade):
         for nome, qtd in ANIMACOES.items():
             lista = [visual.carregar_sprite(f"heroi/{nome}_{i}.png", (60, 66)) for i in range(qtd)]
             if any(q is None for q in lista):
-                return None    
+                return None
             quadros[nome] = lista
         return quadros
 
@@ -190,7 +193,6 @@ class Jogador(Entidade):
             self.rect.right = maximo_x
             self.x = self.rect.x
 
-
     def atualizar(self, teclas, solidos):
         atr = self.ATRIBUTOS[self.__forma]
         self.vel_x = 0
@@ -210,22 +212,22 @@ class Jogador(Entidade):
         velocidade_queda = self.vel_y
         self.mover(solidos)
         if self.no_chao and not self._no_chao_antes and velocidade_queda > 3:
-            self._inicio_pouso = pygame.time.get_ticks()     
+            self._inicio_pouso = pygame.time.get_ticks()
         self._no_chao_antes = self.no_chao
 
     def _quadro_animado(self):
         agora = pygame.time.get_ticks()
-        if not self.no_chao:                                   
+        if not self.no_chao:
             vy = self.vel_y
             indice = 1 if vy < -9 else 2 if vy < -3 else 3 if vy <= 3 else 4 if vy <= 9 else 5
             return self.animacao["pular"][indice]
         pouso = self.animacao["aterrissar"]
         if self.vel_x == 0:
             i = (agora - self._inicio_pouso) // TEMPO_QUADRO_POUSO
-            if i < len(pouso):                                
+            if i < len(pouso):
                 return pouso[i]
-            return pouso[-1]                                  
-        andar = self.animacao["andar"]                         
+            return pouso[-1]
+        andar = self.animacao["andar"]
         return andar[(agora // TEMPO_QUADRO_ANDAR) % len(andar)]
 
     def imagem_atual(self):
@@ -233,13 +235,13 @@ class Jogador(Entidade):
         if self.__forma == HUMANO and fase is not None:
             sprite = self.sprites_ataque[fase]
         elif self.__forma == HUMANO and self.sprite_dano and pygame.time.get_ticks() - self._inicio_dano < TEMPO_POSE_DANO:
-            sprite = self.sprite_dano                 
+            sprite = self.sprite_dano
         elif self.__forma == HUMANO and self.animacao:
             sprite = self._quadro_animado()
         else:
             sprite = self.sprites[self.__forma]
         if sprite and not self.olhando_direita:
-            sprite = pygame.transform.flip(sprite, True, False)
+            sprite = visual.virar(sprite)
         return sprite
 
     def desenhar(self, tela, cam_x, t):

@@ -18,6 +18,7 @@ MAPA_FASE_1 = [
 ]
 
 BURACOS_FASE_1 = [(27, 29), (74, 76), (129, 131), (135, 138)]
+
 MAPA_CHEFE = [
     "................................................",
     "................................................",
@@ -96,10 +97,14 @@ class Nivel:
         for bloco in self.blocos:
             if bloco.right > cam_x and bloco.left < cam_x + LARGURA:
                 visual.desenhar_bloco(tela, bloco.move(-cam_x, 0))
+        direita = cam_x + LARGURA + 60
+        esquerda = cam_x - 60
         for c in self.cristais:
-            visual.desenhar_cristal(tela, c.move(-cam_x, 0), t)
+            if esquerda < c.x < direita:
+                visual.desenhar_cristal(tela, c.move(-cam_x, 0), t)
         for ck in self.checkpoints:
-            visual.desenhar_tocha(tela, ck["rect"].move(-cam_x, 0), ck["ativo"], t)
+            if esquerda < ck["rect"].x < direita:
+                visual.desenhar_tocha(tela, ck["rect"].move(-cam_x, 0), ck["ativo"], t)
         if self.espelho_secreto:
             visual.desenhar_espelho(tela, self.espelho_secreto.move(-cam_x, 0), t, not self.espelho_usado)
         if self.grande_espelho:
@@ -107,4 +112,5 @@ class Nivel:
         if self.portal and self.portal_aberto:
             visual.desenhar_portal(tela, self.portal.move(-cam_x, 0), t)
         for inimigo in self.inimigos:
-            inimigo.desenhar(tela, cam_x, t)
+            if esquerda - 100 < inimigo.rect.x < direita + 100:
+                inimigo.desenhar(tela, cam_x, t)
